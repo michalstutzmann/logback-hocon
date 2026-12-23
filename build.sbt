@@ -1,5 +1,5 @@
-val Slf4jVersion = "1.7.36"
-val LogbackVersion = "1.2.13"
+val Slf4jVersion = "2.0.20"
+val LogbackVersion = "1.6.10"
 val ConfigVersion = "1.4.9"
 val JunitInterfaceVersion = "0.13.3"
 
@@ -14,7 +14,7 @@ lazy val root = (project in file("."))
       "com.typesafe" % "config" % ConfigVersion,
       "com.github.sbt" % "junit-interface" % JunitInterfaceVersion % Test
     ),
-    javacOptions ++= Seq("--release", "8"),
+    javacOptions ++= Seq("--release", "11"),
     // Java-only library: no Scala suffix, no scala-library dependency
     crossPaths := false,
     autoScalaLibrary := false,

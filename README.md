@@ -8,7 +8,7 @@ The configuration lives under the `logback` key of your `application.conf`, so l
 rest of the application and overridden with the usual Typesafe Config mechanisms (includes, substitutions, system
 properties, environment variables).
 
-Requires Java 8 or later and Logback 1.2.x.
+Requires Java 11 or later and Logback 1.6.x.
 
 ## Installation
 
@@ -126,7 +126,7 @@ encoder {
 | `ch.qos.logback.core.rolling.FixedWindowRollingPolicy`        | `file-name-pattern`, `min-index`, `max-index`; requires a `triggering-policy`                   |
 
 The only supported `triggering-policy.class` is `ch.qos.logback.core.rolling.SizeBasedTriggeringPolicy`, with
-`max-file-size`:
+`max-file-size` and optional `check-increment`:
 
 ```hocon
 rolling-policy {
@@ -147,7 +147,6 @@ triggering-policy {
 | `context-name`     |         | Name of the `LoggerContext`                                                                              |
 | `debug`            | `false` | Print Logback's internal status messages to the console (like `<configuration debug="true">`)            |
 | `status-listener`  |         | Class name of a `StatusListener` to install, e.g. `ch.qos.logback.core.status.OnConsoleStatusListener`  |
-| `jmx-configurator` | `off`   | Register Logback's `JMXConfigurator` MBean (like `<jmxConfigurator/>`)                                   |
 
 ### Conversion rules
 

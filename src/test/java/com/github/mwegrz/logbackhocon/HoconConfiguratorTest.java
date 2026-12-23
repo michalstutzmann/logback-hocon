@@ -3,11 +3,10 @@ package com.github.mwegrz.logbackhocon;
 import ch.qos.logback.classic.AsyncAppender;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.jmx.JMXConfigurator;
-import ch.qos.logback.classic.jmx.MBeanUtil;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.Configurator;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.util.LogbackMDCAdapter;
 import ch.qos.logback.core.Appender;
 import ch.qos.logback.core.ConsoleAppender;
 import ch.qos.logback.core.CoreConstants;
@@ -33,7 +32,6 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
-import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.HashMap;
@@ -41,9 +39,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.ServiceLoader;
-
-import javax.management.MBeanServer;
-import javax.management.ObjectName;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -61,6 +56,7 @@ public class HoconConfiguratorTest {
     @Before
     public void setUp() {
         context = new LoggerContext();
+        context.setMDCAdapter(new LogbackMDCAdapter());
     }
 
     @After
@@ -253,35 +249,36 @@ public class HoconConfiguratorTest {
     }
 
     @Test
-    public void registersJmxConfigurator() throws Exception {
-        MBeanServer mbs = ManagementFactory.getPlatformMBeanServer();
-        ObjectName name = new ObjectName(MBeanUtil.getObjectNameFor("jmx-test", JMXConfigurator.class));
-        try {
-            configure("logback { context-name = jmx-test, jmx-configurator = on }");
-            assertTrue(mbs.isRegistered(name));
-        } finally {
-            if (mbs.isRegistered(name)) mbs.unregisterMBean(name);
-        }
+    public void configureReturnsDoNotInvokeNextIfAny() {
+        HoconConfigurator configurator = new HoconConfigurator();
+        assertEquals(Configurator.ExecutionStatus.DO_NOT_INVOKE_NEXT_IF_ANY, configurator.configure(context));
     }
 
     @Test
-    public void jmxConfiguratorIsOffByDefault() throws Exception {
-        configure("logback.context-name = jmx-default-test");
-        ObjectName name = new ObjectName(MBeanUtil.getObjectNameFor("jmx-default-test", JMXConfigurator.class));
-        assertFalse(ManagementFactory.getPlatformMBeanServer().isRegistered(name));
+    public void ignoresJmxConfiguratorOff() {
+        configure("logback.jmx-configurator = off");
+        assertFalse(hasWarningStatus("jmx-configurator"));
     }
 
     @Test
-    public void acceptsUpperCaseBooleans() throws Exception {
-        MBeanServer mbs = ManagementFactory.getPlatformMBeanServer();
-        ObjectName name = new ObjectName(MBeanUtil.getObjectNameFor("jmx-upper-test", JMXConfigurator.class));
-        try {
-            configure("logback { context-name = jmx-upper-test, jmx-configurator = ON, debug = OFF }");
-            assertTrue(mbs.isRegistered(name));
-            assertFalse(hasStatusListener(OnConsoleStatusListener.class));
-        } finally {
-            if (mbs.isRegistered(name)) mbs.unregisterMBean(name);
+    public void warnsWhenJmxConfiguratorEnabled() {
+        configure("logback.jmx-configurator = on");
+        assertTrue(hasWarningStatus("jmx-configurator"));
+    }
+
+    @Test
+    public void acceptsUpperCaseBooleans() {
+        configure("logback { debug = ON }");
+        assertTrue(hasStatusListener(OnConsoleStatusListener.class));
+    }
+
+    private boolean hasWarningStatus(String messagePart) {
+        for (Status s : context.getStatusManager().getCopyOfStatusList()) {
+            if (s.getLevel() == Status.WARN && s.getMessage() != null && s.getMessage().contains(messagePart)) {
+                return true;
+            }
         }
+        return false;
     }
 
     @Test(expected = ConfigException.WrongType.class)
@@ -313,7 +310,7 @@ public class HoconConfiguratorTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
+    @SuppressWarnings({ "unchecked", "deprecation" })
     public void consoleAppenderDefaultsWithJansiToFalse() {
         configure(
                 "logback {\n" +
@@ -438,6 +435,7 @@ public class HoconConfiguratorTest {
                 "    triggering-policy {\n" +
                 "      class = ch.qos.logback.core.rolling.SizeBasedTriggeringPolicy\n" +
                 "      max-file-size = 1KB\n" +
+                "      check-increment = 0ms\n" +
                 "    }\n" +
                 "  }\n" +
                 "  root { level = INFO, appenders = [rolling] }\n" +

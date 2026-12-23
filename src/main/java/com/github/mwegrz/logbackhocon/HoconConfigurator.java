@@ -4,8 +4,6 @@ import ch.qos.logback.classic.AsyncAppender;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.encoder.PatternLayoutEncoder;
-import ch.qos.logback.classic.jmx.JMXConfigurator;
-import ch.qos.logback.classic.jmx.MBeanUtil;
 import ch.qos.logback.classic.spi.Configurator;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.Appender;
@@ -27,6 +25,7 @@ import ch.qos.logback.core.spi.ContextAwareBase;
 import ch.qos.logback.core.spi.LifeCycle;
 import ch.qos.logback.core.status.OnConsoleStatusListener;
 import ch.qos.logback.core.status.StatusListener;
+import ch.qos.logback.core.util.Duration;
 import ch.qos.logback.core.util.FileSize;
 import ch.qos.logback.core.util.StatusListenerConfigHelper;
 import com.typesafe.config.Config;
@@ -37,7 +36,6 @@ import com.typesafe.config.ConfigValue;
 import com.typesafe.config.ConfigValueType;
 import org.slf4j.Logger;
 
-import java.lang.management.ManagementFactory;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -45,9 +43,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-
-import javax.management.MBeanServer;
-import javax.management.ObjectName;
+import java.util.concurrent.TimeUnit;
 
 public class HoconConfigurator extends ContextAwareBase implements Configurator {
     private static final String CONSOLE_APPENDER = "ch.qos.logback.core.ConsoleAppender";
@@ -63,9 +59,10 @@ public class HoconConfigurator extends ContextAwareBase implements Configurator 
     private static final String SIZE_BASED_TRIGGERING_POLICY = "ch.qos.logback.core.rolling.SizeBasedTriggeringPolicy";
 
     @Override
-    public void configure(LoggerContext context) {
+    public ExecutionStatus configure(LoggerContext context) {
         Config config = ConfigFactory.load();
         configure(context, config);
+        return ExecutionStatus.DO_NOT_INVOKE_NEXT_IF_ANY;
     }
 
     void configure(LoggerContext context, Config config) {
@@ -102,8 +99,8 @@ public class HoconConfigurator extends ContextAwareBase implements Configurator 
             }
         }
 
-        if (getBooleanIgnoreCase(c, "jmx-configurator")) {
-            registerJmxConfigurator(context);
+        if (c.hasPath("jmx-configurator") && getBooleanIgnoreCase(c, "jmx-configurator")) {
+            addWarn("jmx-configurator is no longer supported in Logback 1.3+");
         }
 
         Appenders appenders = new Appenders(context, c.getConfig("appenders"));
@@ -145,20 +142,6 @@ public class HoconConfigurator extends ContextAwareBase implements Configurator 
         if (listener instanceof LifeCycle) ((LifeCycle) listener).start();
     }
 
-    private void registerJmxConfigurator(LoggerContext context) {
-        MBeanServer mbs = ManagementFactory.getPlatformMBeanServer();
-        String objectNameAsString = MBeanUtil.getObjectNameFor(context.getName(), JMXConfigurator.class);
-        ObjectName objectName = MBeanUtil.string2ObjectName(context, this, objectNameAsString);
-        if (objectName != null && !MBeanUtil.isRegistered(mbs, objectName)) {
-            JMXConfigurator jmxConfigurator = new JMXConfigurator(context, mbs, objectName);
-            try {
-                mbs.registerMBean(jmxConfigurator, objectName);
-            } catch (Exception ex) {
-                addError("Failed to register JMXConfigurator " + objectNameAsString, ex);
-            }
-        }
-    }
-
     /**
      * Builds appenders on first reference, so an appender may refer to others (e.g. AsyncAppender)
      * regardless of the order in which they are defined.
@@ -198,7 +181,9 @@ public class HoconConfigurator extends ContextAwareBase implements Configurator 
                 a.setContext(context);
                 a.setName(name);
                 setEncoder(a, appenderConfig);
-                a.setWithJansi(getBoolean(appenderConfig, "with-jansi", false));
+                if (getBoolean(appenderConfig, "with-jansi", false)) {
+                    setWithJansi(a);
+                }
                 a.start();
                 return a;
             } else if (appenderClass.equals(FILE_APPENDER)) {
@@ -279,6 +264,9 @@ public class HoconConfigurator extends ContextAwareBase implements Configurator 
                 SizeBasedTriggeringPolicy<ILoggingEvent> t = new SizeBasedTriggeringPolicy<>();
                 t.setContext(context);
                 t.setMaxFileSize(FileSize.valueOf(tp.getString("max-file-size")));
+                if (tp.hasPath("check-increment")) {
+                    t.setCheckIncrement(Duration.buildByMilliseconds(tp.getDuration("check-increment", TimeUnit.MILLISECONDS)));
+                }
                 t.start();
                 a.setTriggeringPolicy(t);
             } else {
@@ -322,6 +310,11 @@ public class HoconConfigurator extends ContextAwareBase implements Configurator 
             } catch (Exception ex) {
                 throw new IllegalArgumentException("Cannot instantiate " + className, ex);
             }
+        }
+
+        @SuppressWarnings("deprecation")
+        private static void setWithJansi(ConsoleAppender<ILoggingEvent> appender) {
+            appender.setWithJansi(true);
         }
 
         private static boolean getBoolean(Config config, String path, boolean defaultValue) {

@@ -20,10 +20,9 @@ Key files:
 
 - The library is Java-only: keep `crossPaths := false` and
   `autoScalaLibrary := false`, and do not add Scala cross-building.
-- Keep `javacOptions` at `--release 8` so the jar runs on Java 8+, whatever
+- Keep `javacOptions` at `--release 11` so the jar runs on Java 11+, whatever
   JDK builds it.
-- Stay on Logback 1.2.x and SLF4J 1.7.x. Logback 1.3+ changes the
-  `Configurator` API and requires code changes.
+- Target Logback 1.6.x and SLF4J 2.0.x.
 - When adding or changing a config key, appender or policy, update
   `HoconConfigurator`, `reference.conf` (for defaults), the README tables and
   the tests together.
